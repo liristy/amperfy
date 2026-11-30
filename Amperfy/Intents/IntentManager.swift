@@ -762,17 +762,28 @@ public class IntentManager {
       ?? UIImage.getGeneratedArtwork(theme: settings.themePreference, artworkType: .playlist)
     let imageData = image.preparingThumbnail(of: CGSize(width: 300, height: 300))?.pngData()
     let artwork = imageData.map { INImage(imageData: $0) }
-    let item = INMediaItem(identifier: identifier, title: playlist.name, type: .playlist, artwork: artwork)
+    let container = INMediaItem(
+      identifier: identifier,
+      title: playlist.name,
+      type: .playlist,
+      artwork: artwork
+    )
+    // Match the mediaContainer combinations declared for audio suggestions.
     let intent = INPlayMediaIntent(
-      mediaItems: [item], mediaContainer: nil, playShuffled: shuffled,
-      playbackRepeatMode: .unknown, resumePlayback: false, playbackQueueLocation: .now,
-      playbackSpeed: nil, mediaSearch: nil
+      mediaContainer: container,
+      playShuffled: shuffled ? true : nil
     )
     let interaction = INInteraction(intent: intent, response: nil)
-    interaction.identifier = identifier
+    interaction.groupIdentifier = identifier
     interaction.donate { error in
+      let logger = Logger(subsystem: "qMusic", category: "Media Suggestions")
       if let error {
-        Logger(subsystem: "qMusic", category: "Media Suggestions").debug("\(error.localizedDescription)")
+        let donationError = error as NSError
+        logger.error(
+          "Playlist donation failed (\(donationError.domain, privacy: .public), \(donationError.code)): \(donationError.localizedDescription)"
+        )
+      } else {
+        logger.info("Donated playlist playback")
       }
     }
   }
