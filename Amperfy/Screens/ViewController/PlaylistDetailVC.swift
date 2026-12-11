@@ -148,7 +148,7 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
     tableView.sectionHeaderHeight = 0.0
     tableView.estimatedSectionHeaderHeight = 0.0
     overrideUserInterfaceStyle = .dark
-    tableView.backgroundColor = UIColor(white: 0.12, alpha: 1)
+    tableView.backgroundColor = PlaylistArtworkHeader.defaultBackdropColor
     tableView.separatorColor = .white.withAlphaComponent(0.13)
     tableView.separatorInset = UIEdgeInsets(top: 0, left: 76, bottom: 0, right: 20)
     navigationItem.largeTitleDisplayMode = .never
@@ -390,6 +390,9 @@ class PlaylistDetailVC: SingleSnapshotFetchedResultsTableViewController<Playlist
 
 @MainActor
 final class PlaylistArtworkHeader: UIView {
+  private static let backdropBase: CGFloat = 0.12
+  static let defaultBackdropColor = UIColor(white: backdropBase, alpha: 1)
+
   let artwork = EntityImageView(frame: .zero)
   private let nameLabel = UILabel()
   private let subtitle = UILabel()
@@ -475,24 +478,42 @@ final class PlaylistArtworkHeader: UIView {
     downloadButton.configuration?.image = UIImage(systemName: playlist.isCached ? "checkmark" : "arrow.down")
     downloadButton.accessibilityLabel = playlist.isCached ? "Downloaded".localized : "Download".localized
     setNeedsLayout()
-    guard let path = playlist.artwork?.imagePath ?? playlist.getPlayable(at: 0)?.imagePath(setting: settings.artworkDisplayPreference), path != paletteKey else { return }
+    let path = playlist.artwork?.imagePath ?? playlist.artworkItems.lazy.compactMap {
+      $0.playable.imagePath(setting: settings.artworkDisplayPreference)
+    }.first
+    guard let path else {
+      stopPaletteWork()
+      paletteChanged?(Self.defaultBackdropColor)
+      return
+    }
+    guard path != paletteKey else { return }
+    stopPaletteWork()
     paletteKey = path
-    paletteTask?.cancel()
     if let colors = LibraryEntityImage.initialArtworkPalette(at: path) {
       applyPalette(colors)
       return
     }
     paletteTask = Task { @MainActor [weak self] in
       let colors = await LibraryEntityImage.loadArtworkPalette(at: path)
-      guard let self, !Task.isCancelled, paletteKey == path, let color = colors.first else { return }
+      guard let self, !Task.isCancelled, paletteKey == path else { return }
+      paletteTask = nil
       applyPalette(colors)
     }
   }
   private func applyPalette(_ colors: [UIColor]) {
-    guard let color = colors.first else { return }
-    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-    color.getRed(&r, green: &g, blue: &b, alpha: &a)
-    paletteChanged?(UIColor(red: r * 0.28 + 0.04, green: g * 0.28 + 0.04, blue: b * 0.28 + 0.04, alpha: 1))
+    for color in colors {
+      var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+      guard color.getRed(&red, green: &green, blue: &blue, alpha: nil),
+            max(red, green, blue) >= 0.20 else { continue }
+      paletteChanged?(UIColor(
+        red: Self.backdropBase + red * 0.28,
+        green: Self.backdropBase + green * 0.28,
+        blue: Self.backdropBase + blue * 0.28,
+        alpha: 1
+      ))
+      return
+    }
+    paletteChanged?(Self.defaultBackdropColor)
   }
   override func layoutSubviews() {
     super.layoutSubviews()

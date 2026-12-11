@@ -2337,6 +2337,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
       guard abs(list.tableView.rectForRow(at: playlistPath).height-76) < 1 else {
         smokeLog("Playlist row height departed from reference"); return false
       }
+      for _ in 0..<50 {
+        if list.playlistAt(indexPath: playlistPath)?.artwork?.imagePath != nil { break }
+        try await Task.sleep(for: .milliseconds(100))
+      }
+      guard list.playlistAt(indexPath: playlistPath)?.artwork?.imagePath != nil else {
+        smokeLog("Square playlist cover did not download"); return false
+      }
       try await compositorScreenshot("player-playlists-layout.png")
       list.tableView(list.tableView, didSelectRowAt: playlistPath)
       guard let enteringDetail = group.managingNavigationController?.topViewController as? PlaylistDetailVC,
@@ -2397,11 +2404,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     @MainActor private func verifyPlaylistBackdropTransition(_ detail: PlaylistDetailVC) async throws -> Bool {
       func log(_ message: String) { FileHandle.standardOutput.write(Data((message + "\n").utf8)) }
+      var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
       guard let host = detail.tabBarController as? TabBarVC,
             host.miniPlayer?.glassContainer.effect is UIGlassEffect,
             let initial = detail.view.backgroundColor,
-            initial != UIColor(white: 0.12, alpha: 1) else {
-        log("Playlist did not start with a prepared backdrop and native glass material")
+            initial.getRed(&red, green: &green, blue: &blue, alpha: nil),
+            green >= 0.15, red > green + 0.10, red > blue + 0.06 else {
+        log("Playlist did not start with the dark square cover's accent and native glass material")
         return false
       }
       try await Task.sleep(for: .milliseconds(80))

@@ -10,10 +10,15 @@ import zlib
 import math
 
 
-def rectangular_cover(second=False):
-    width, height = (320, 480) if second else (480, 320)
+def cover_png(width, height, scanlines):
     def chunk(kind, data):
         return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) +
+            chunk(b'IDAT', zlib.compress(scanlines)) + chunk(b'IEND', b''))
+
+
+def rectangular_cover(second=False):
+    width, height = (320, 480) if second else (480, 320)
     pixels = bytearray()
     seed = 42
     for y in range(height):
@@ -26,11 +31,16 @@ def rectangular_cover(second=False):
             pixels.extend((255, 240, 210) if border else
                           (40 + x * 100 // width + noise, 55 + y * 80 // height + noise, 180 - noise) if not second else
                           (30 + x * 50 // width + noise, 90 + y * 100 // height + noise, 135 - noise))
-    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) +
-            chunk(b'IDAT', zlib.compress(bytes(pixels))) + chunk(b'IEND', b''))
+    return cover_png(width, height, pixels)
 
 
-COVERS = [rectangular_cover(), rectangular_cover(True)]
+PLAYLIST_COVER_ID = 'pl-1_dark-square'
+PLAYLIST_COVER_ROW = b'\0' + bytes((4, 4, 4)) * 192 + bytes((216, 56, 112)) * 64
+DEFAULT_COVER = rectangular_cover()
+COVERS = {
+    'al-2': rectangular_cover(True),
+    PLAYLIST_COVER_ID: cover_png(256, 256, PLAYLIST_COVER_ROW * 256),
+}
 
 def silent_audio(seconds):
     audio_buffer = io.BytesIO()
@@ -73,7 +83,7 @@ SONG = SONG.replace('suffix="mp3"', 'suffix="wav"').replace('audio/mpeg', 'audio
 SECOND_SONG = SONG.replace('song-1', 'song-2').replace('测试歌曲', '下一首歌曲').replace('al-1', 'al-2')
 SCROBBLE_SONG = SONG.replace('song-1', 'song-scrobble').replace('测试歌曲', 'Scrobble probe').replace('duration="180"', 'duration="8"')
 SECOND_ALBUM = ALBUM.replace('album-1', 'album-2').replace('测试专辑', '第二张专辑').replace('al-1', 'al-2')
-PLAYLIST = '<playlist id="playlist-1" name="测试歌单" songCount="16" duration="2880" coverArt="pl-1_hash" owner="smoke" public="false"/>'
+PLAYLIST = f'<playlist id="playlist-1" name="测试歌单" songCount="16" duration="2880" coverArt="{PLAYLIST_COVER_ID}" owner="smoke" public="false"/>'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -118,7 +128,8 @@ class Handler(BaseHTTPRequestHandler):
             # Only fixture identifiers and protocol fields; never authentication data.
             print('SCROBBLE ' + json.dumps({key: query.get(key, []) for key in ('id', 'submission', 'time')}), flush=True)
         if action in ('getCoverArt', 'image'):
-            body = COVERS[1 if query.get('id') == ['al-2'] else 0]
+            artwork_id = query.get('id', [''])[0]
+            body = COVERS.get(artwork_id, DEFAULT_COVER)
             mime = 'image/png'
         else:
             album_list = ALBUM + SECOND_ALBUM if query.get('offset', ['0'])[0] == '0' else ''
