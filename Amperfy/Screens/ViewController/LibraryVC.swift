@@ -448,7 +448,6 @@ private final class LibraryArtworkTile: UICollectionViewCell {
   override init(frame: CGRect) {
     super.init(frame: frame)
     [artwork, titleLabel, subtitleLabel].forEach { contentView.addSubview($0) }
-    artwork.imageContentMode = .scaleAspectFill
     titleLabel.numberOfLines = 1
     subtitleLabel.numberOfLines = 1
     subtitleLabel.textColor = .secondaryLabel
@@ -458,6 +457,7 @@ private final class LibraryArtworkTile: UICollectionViewCell {
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
   func display(_ container: PlayableContainable, pinned: Bool) {
     self.pinned = pinned
+    artwork.imageContentMode = container is Playlist ? .scaleAspectFit : .scaleAspectFill
     artwork.display(theme: appDelegate.storage.settings.accounts.getSetting(container.account?.info).read.themePreference,
       container: container, cornerRadius: .small)
     titleLabel.text = container.name
